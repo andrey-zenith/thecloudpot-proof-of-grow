@@ -92,7 +92,7 @@ compara com o hash **lido do Memo on-chain**.
 |---|---|
 | `verified` | Snapshot bate com o commitment ancorado e assinado pela carteira esperada |
 | `hash_mismatch` | Snapshot diferente do que foi ancorado (adulterado ou outro snapshot) |
-| `invalid_snapshot` | Arquivo apresentado não é um `pog.snapshot.v1` válido |
+| `invalid_snapshot` | Arquivo apresentado não é um `pog.snapshot` (v1 ou v2) válido |
 | `invalid_proof` | Transação falhou, carteira errada, Memo ausente/irreconhecível ou cluster errado |
 | `pending_or_unavailable` | RPC fora do ar ou transação ainda não confirmada. **Não** significa adulteração |
 
@@ -172,6 +172,15 @@ firebase deploy --only functions:proof-of-grow,hosting:thecloudpot-proof
 - Saída do `npm test`
 
 ---
+
+## Mudanças do `pog.snapshot.v2` (dez/2026, firmware 1.0.21+)
+
+- `reportInterval_min` pode vir como string de dígitos (`"10"`); vira inteiro.
+- Sensor com defeito vira `null`: umidade com `HumiditySensorOk: false` ou `Humidity: -1`; temperatura `-127`
+  (sonda solta). Snapshot com todos os sensores com defeito não é ancorado.
+- `HumidityRaw` fica fora do hash.
+- Só nós cuja chave é um MAC (12 dígitos hex) são ancorados; `EXAMPLE_MAC_ADDRESS_001` é ignorada.
+- Provas `pog.snapshot.v1` antigas continuam verificáveis.
 
 ## Contrato do snapshot `pog.snapshot.v1`
 

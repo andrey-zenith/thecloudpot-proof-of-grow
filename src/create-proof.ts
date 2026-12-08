@@ -9,7 +9,7 @@ import { canonicalize, CANON_ID } from "./canonicalize.js";
 import { type ConfirmationLevel, type ProofChain, explorerUrl } from "./chain.js";
 import { HASH_ALG, hash } from "./hash.js";
 import { buildMemoPayload, deriveProofId, memoBytes, type MemoPayloadV1 } from "./payload.js";
-import { SANITIZER_VERSION, SCHEMA_VERSION, type SnapshotV1, validateSnapshot } from "./sanitize.js";
+import { SANITIZER_VERSION, type SchemaVersion, type SnapshotV1, validateSnapshot } from "./sanitize.js";
 import { MEMO_PROGRAM_ID_STR } from "./constants.js";
 import type { ProofStore } from "./store.js";
 
@@ -32,7 +32,7 @@ export interface Receipt {
   signature: string | null;
   explorerUrl: string | null;
   hash: string;
-  schema: typeof SCHEMA_VERSION;
+  schema: SchemaVersion;
   alg: typeof HASH_ALG;
   canon: typeof CANON_ID;
   sanitizerVersion: typeof SANITIZER_VERSION;
@@ -89,9 +89,9 @@ export async function createProof(snapshot: SnapshotV1, deps: CreateProofDeps): 
 
   validateSnapshot(snapshot);
   const commitment = hash(canonicalize(snapshot));
-  const payload = buildMemoPayload(commitment);
+  const payload = buildMemoPayload(commitment, snapshot.schemaVersion);
   const memo = memoBytes(payload);
-  const proofId = deriveProofId(chain.cluster, commitment);
+  const proofId = deriveProofId(chain.cluster, commitment, snapshot.schemaVersion);
 
   return store.withLock(proofId, async () => {
     let receipt = await store.get(proofId);
@@ -109,7 +109,7 @@ export async function createProof(snapshot: SnapshotV1, deps: CreateProofDeps): 
         signature: null,
         explorerUrl: null,
         hash: commitment,
-        schema: SCHEMA_VERSION,
+        schema: snapshot.schemaVersion,
         alg: HASH_ALG,
         canon: CANON_ID,
         sanitizerVersion: SANITIZER_VERSION,

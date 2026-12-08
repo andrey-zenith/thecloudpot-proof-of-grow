@@ -55,7 +55,7 @@ export async function verify(
   };
   const done = (status: VerifyStatus, reason: string) => Object.assign(res, { status, reason });
 
-  // 1) Snapshot apresentado precisa ser um pog.snapshot.v1 válido.
+  // 1) Snapshot apresentado precisa ser um pog.snapshot (v1 ou v2) válido.
   try {
     validateSnapshot(snapshot);
     res.recomputedHash = hash(canonicalize(snapshot));
@@ -91,6 +91,10 @@ export async function verify(
   if (memos.length === 0) return done("invalid_proof", "Nenhum Memo pog reconhecido assinado pela carteira esperada");
   if (memos.length > 1) return done("invalid_proof", "Mais de um Memo pog na mesma transação");
   res.onchainHash = memos[0]!.hash;
+  const declared = (snapshot as { schemaVersion: string }).schemaVersion;
+  if (memos[0]!.schema !== declared) {
+    return done("invalid_proof", `Memo declara ${memos[0]!.schema}, snapshot é ${declared}`);
+  }
 
   if (receipt.hash && receipt.hash !== res.onchainHash) {
     res.warnings.push("O hash gravado no recibo difere do hash on-chain; o recibo foi ignorado nesse ponto.");

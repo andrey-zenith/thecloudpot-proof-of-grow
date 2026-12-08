@@ -30,7 +30,9 @@ const one = parseStrictJson(readFileSync("fixtures/example-export.json", "utf8")
 const devices = () => ({
   "AA:BB:CC:DD:EE:01": structuredClone(one),
   "AA:BB:CC:DD:EE:02": (() => { const d = structuredClone(one); d.RealTimeControl.Status.Weed1.Humidity = 60; return d; })(),
-  EXAMPLE_MAC_ADDRESS_001: { RealTimeControl: { Status: { Weed1: { Humidity: 1, Temperature: 2 } } } },
+  "AA:BB:CC:DD:EE:03": { RealTimeControl: { Status: { Weed1: { Humidity: 1, Temperature: 2 } } } },
+  // Estufa simulada pelo servidor: só 3 plantas e chave que não é MAC.
+  EXAMPLE_MAC_ADDRESS_001: (() => { const d = structuredClone(one); delete d.RealTimeControl.Status.Weed4; delete d.RealTimeControl.Status.Weed5; delete d.RealTimeControl.Status.Weed6; return d; })(),
 });
 const secret = Buffer.alloc(32, 9);
 const deps = (db: FakeDb, chain: FakeChain) => ({
@@ -43,10 +45,10 @@ describe("ciclo de ancoragem da Function", () => {
     const db = new FakeDb(), chain = new FakeChain();
     const logs: string[] = [];
     const res = await runAnchorJob({ ...deps(db, chain), log: (m) => logs.push(m) });
-    expect(res.map((r) => r.outcome)).toEqual(["anchored", "anchored", "skipped"]);
+    expect(res.map((r) => r.outcome)).toEqual(["anchored", "anchored", "skipped", "ignored"]);
     expect(chain.sendCount).toBe(2);
     const all = JSON.stringify([...db.docs.values()]) + logs.join("\n");
-    expect(all).not.toMatch(/AA:BB|EXAMPLE_MAC/);
+    expect(all).not.toMatch(/AA:BB|aabb|EXAMPLE|example/i);
     const pubs = [...db.docs.values()].map(publicProof).filter(Boolean) as any[];
     expect(pubs).toHaveLength(2);
     expect(Object.keys(pubs[0]).sort()).toEqual(["anchoredAt", "expectedSigner", "level", "signature", "slot", "snapshot", "state"]);
@@ -57,7 +59,7 @@ describe("ciclo de ancoragem da Function", () => {
     const db = new FakeDb(), chain = new FakeChain();
     await runAnchorJob(deps(db, chain));
     const again = await runAnchorJob(deps(db, chain));
-    expect(again.map((r) => r.outcome)).toEqual(["reused", "reused", "skipped"]);
+    expect(again.map((r) => r.outcome)).toEqual(["reused", "reused", "skipped", "ignored"]);
     expect(chain.sendCount).toBe(2);
   });
 
@@ -70,11 +72,20 @@ describe("ciclo de ancoragem da Function", () => {
     await orig("x", async () => {
       res = await runAnchorJob({ ...deps(db, chain), store: new FirestoreProofStore(db, "run-2") });
     });
-    expect(res.map((r: any) => r.outcome)).toEqual(["anchored", "anchored", "skipped"]); // lock de "x" não bloqueia outras provas
+    expect(res.map((r: any) => r.outcome)).toEqual(["anchored", "anchored", "skipped", "ignored"]); // lock de "x" não bloqueia outras provas
     const blocker = new FirestoreProofStore(db, "run-3");
     const id = [...db.docs.keys()][0]!.split("/")[1]!;
     await blocker.withLock(id, async () => {
       await expect(new FirestoreProofStore(db, "run-4").withLock(id, async () => 1)).rejects.toThrow(/processamento/);
     });
+  });
+
+  it("a estufa de exemplo nunca é ancorada, mesmo com dados completos", async () => {
+    const db = new FakeDb(), chain = new FakeChain();
+    const full = structuredClone(one);
+    const res = await runAnchorJob({ ...deps(db, chain), devices: { EXAMPLE_MAC_ADDRESS_001: full } });
+    expect(res).toEqual([{ grower: "non-mac", outcome: "ignored", detail: "chave do nó não é um MAC de hardware" }]);
+    expect(chain.sendCount).toBe(0);
+    expect(db.docs.size).toBe(0);
   });
 });
