@@ -4,7 +4,7 @@ import { canonicalize, canonicalString } from "../src/canonicalize.js";
 import { createProof } from "../src/create-proof.js";
 import { hash } from "../src/hash.js";
 import { buildMemoPayload, memoBytes, parseMemoPayload } from "../src/payload.js";
-import { devicePseudonym, normalizeDeviceId, sanitize, type SnapshotV1 } from "../src/sanitize.js";
+import { devicePseudonym, isHardwareDeviceId, normalizeDeviceId, sanitize, validateSnapshot, type SnapshotV1 } from "../src/sanitize.js";
 import { MemoryProofStore } from "../src/store.js";
 import { parseStrictJson } from "../src/strict-json.js";
 import { verify } from "../src/verify.js";
@@ -205,5 +205,93 @@ describe("createProof + verify (blockchain simulada)", () => {
     const third = await createProof(snap(), deps);
     expect(third.outcome).toBe("anchored");
     expect(third.receipt.attempts.map((a) => a.state)).toEqual(["expired", "finalized"]);
+  });
+});
+
+describe("formato do firmware 1.0.21+", () => {
+  const newFirmware = () => {
+    const raw = load();
+    raw.Version = "1.0.22";
+    raw.RealTimeControl.Configs.reportInterval_min = "10";
+    for (let n = 1; n <= 6; n++) {
+      const w = raw.RealTimeControl.Status[`Weed${n}`];
+      w.HumidityRaw = 2100 + n;
+      w.HumiditySensorOk = true;
+      w.Temperature = 21.3125;
+    }
+    return raw;
+  };
+
+  it("aceita reportInterval_min como string de dígitos e gera schema v2", () => {
+    const s = sanitize(newFirmware(), ctx);
+    expect(s.schemaVersion).toBe("pog.snapshot.v2");
+    expect(s.reportIntervalMin).toBe(10);
+    expect(s.firmwareVersion).toBe("1.0.22");
+    expect(s.plants.every((p) => p.temperatureC === 21.3125)).toBe(true);
+    expect(canonicalString(s)).not.toContain("HumidityRaw");
+  });
+
+  it("rejeita reportInterval_min que não seja inteiro positivo", () => {
+    for (const bad of ["", "0", "10.5", " 10", "abc", 0, -5, 2.5, null]) {
+      const raw = newFirmware();
+      raw.RealTimeControl.Configs.reportInterval_min = bad;
+      expect(() => sanitize(raw, ctx)).toThrow(/reportInterval_min/);
+    }
+  });
+
+  it("sensor marcado como ruim vira null, nunca -1 ou -127", () => {
+    const raw = newFirmware();
+    raw.RealTimeControl.Status.Weed2.HumiditySensorOk = false;
+    raw.RealTimeControl.Status.Weed2.Humidity = -1;
+    raw.RealTimeControl.Status.Weed3.Humidity = -1; // sem flag: -1 também é defeito
+    raw.RealTimeControl.Status.Weed4.HumiditySensorOk = false; // flag false com valor aparente: defeito
+    raw.RealTimeControl.Status.Weed5.Temperature = -127;
+    const s = sanitize(raw, ctx);
+    expect(s.plants.map((p) => p.soilMoisture)).toEqual([74, null, null, null, 50, 74]);
+    expect(s.plants.map((p) => p.temperatureC)).toEqual([21.3125, 21.3125, 21.3125, 21.3125, null, 21.3125]);
+    expect(canonicalString(s)).not.toMatch(/-1[,}]|-127/);
+  });
+
+  it("snapshot só com sensores ruins não é ancorado", () => {
+    const raw = newFirmware();
+    for (let n = 1; n <= 6; n++) Object.assign(raw.RealTimeControl.Status[`Weed${n}`], { Humidity: -1, HumiditySensorOk: false, Temperature: -127 });
+    expect(() => sanitize(raw, ctx)).toThrow(/Nenhum sensor/);
+  });
+
+  it("HumiditySensorOk precisa ser booleano", () => {
+    const raw = newFirmware();
+    raw.RealTimeControl.Status.Weed1.HumiditySensorOk = "false";
+    expect(() => sanitize(raw, ctx)).toThrow(/HumiditySensorOk/);
+  });
+
+  it("provas v1 antigas continuam válidas; v1 não aceita null", () => {
+    const v1 = { ...snap(), schemaVersion: "pog.snapshot.v1" };
+    expect(() => validateSnapshot(v1)).not.toThrow();
+    const memo = buildMemoPayload(commit(v1 as SnapshotV1), "pog.snapshot.v1");
+    expect(parseMemoPayload(memoBytes(memo))?.schema).toBe("pog.snapshot.v1");
+    const withNull = structuredClone(v1);
+    (withNull.plants[0] as { soilMoisture: number | null }).soilMoisture = null;
+    expect(() => validateSnapshot(withNull)).toThrow();
+  });
+
+  it("verifica de ponta a ponta um snapshot v2 com sensor ruim, e detecta adulteração", async () => {
+    const raw = newFirmware();
+    raw.RealTimeControl.Status.Weed2.HumiditySensorOk = false;
+    raw.RealTimeControl.Status.Weed2.Humidity = -1;
+    const s = sanitize(raw, ctx);
+    const chain = new FakeChain();
+    const { receipt } = await createProof(s, { chain, store: new MemoryProofStore(), requiredConfirmation: "finalized", snapshotRef: "x", pseudonymKeyVersion: "1", pollIntervalMs: 1 });
+    expect(receipt.memoPayload.schema).toBe("pog.snapshot.v2");
+    expect((await verify(s, receipt, chain.signerAddress, chain)).status).toBe("verified");
+    const tampered = structuredClone(s);
+    tampered.plants[1]!.soilMoisture = 60; // "consertar" o sensor ruim depois
+    expect((await verify(tampered, receipt, chain.signerAddress, chain)).status).toBe("hash_mismatch");
+  });
+
+  it("só chaves de MAC são hardware", () => {
+    expect(isHardwareDeviceId("F0:F5:BD:51:01:CC")).toBe(true);
+    expect(isHardwareDeviceId("3C_DC_75_F0_93_70")).toBe(true);
+    expect(isHardwareDeviceId("EXAMPLE_MAC_ADDRESS_001")).toBe(false);
+    expect(isHardwareDeviceId("")).toBe(false);
   });
 });

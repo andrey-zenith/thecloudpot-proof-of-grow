@@ -51,7 +51,7 @@ try {
   }
   writeJson("site/proofs.json", out);
   console.log(`site/proofs.json gravado com ${proofs.length} provas:`);
-  for (const p of out.proofs) console.log(`  ${p.label}  ${p.signature?.slice(0, 12)}…  ${p.snapshot.plants.map((x: { soilMoisture: number }) => x.soilMoisture).join(", ")}`);
+  for (const p of out.proofs) console.log(`  ${p.label}  ${p.signature?.slice(0, 12)}…  ${p.snapshot.plants.map((x: { soilMoisture: number | null }) => x.soilMoisture ?? "—").join(", ")}`);
 } catch (e) {
   fail(e);
 }

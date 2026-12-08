@@ -7,7 +7,7 @@ import type { ConfirmationLevel, ProofChain } from "./chain.js";
 import { createProof } from "./create-proof.js";
 import { hash } from "./hash.js";
 import { deriveProofId } from "./payload.js";
-import { devicePseudonym, sanitize } from "./sanitize.js";
+import { devicePseudonym, isHardwareDeviceId, sanitize } from "./sanitize.js";
 import { ProofLockedError } from "./store.js";
 import type { FirestoreProofStore } from "./firestore-store.js";
 
@@ -25,7 +25,7 @@ export interface AnchorJobDeps {
 
 export interface AnchorResult {
   grower: string; // pseudônimo abreviado: nunca o MAC
-  outcome: "anchored" | "reused" | "pending" | "failed" | "skipped" | "locked" | "error";
+  outcome: "anchored" | "reused" | "pending" | "failed" | "skipped" | "ignored" | "locked" | "error";
   detail?: string;
   signature?: string | null;
 }
@@ -34,6 +34,12 @@ export async function runAnchorJob(deps: AnchorJobDeps): Promise<AnchorResult[]>
   const log = deps.log ?? (() => {});
   const results: AnchorResult[] = [];
   for (const [deviceId, raw] of Object.entries(deps.devices)) {
+    // Estufa simulada (ex.: EXAMPLE_MAC_ADDRESS_001) ou qualquer chave que não seja MAC: nunca ancora.
+    // O log não repete a chave: ela pode ser um MAC mal formatado.
+    if (!isHardwareDeviceId(deviceId)) {
+      results.push({ grower: "non-mac", outcome: "ignored", detail: "chave do nó não é um MAC de hardware" });
+      continue;
+    }
     const ctx = { deviceId, pseudonymSecret: deps.pseudonymSecret };
     let who = "unknown";
     try {
@@ -50,7 +56,7 @@ export async function runAnchorJob(deps: AnchorJobDeps): Promise<AnchorResult[]>
     }
     try {
       const commitment = hash(canonicalize(snapshot));
-      const proofId = deriveProofId(deps.chain.cluster, commitment);
+      const proofId = deriveProofId(deps.chain.cluster, commitment, snapshot.schemaVersion);
       await deps.store.putSnapshot(proofId, snapshot, Number(snapshot.reportedTimestampRaw));
       const { receipt, outcome } = await createProof(snapshot, {
         chain: deps.chain,

@@ -93,6 +93,9 @@
   .pot.changed .gauge { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
   .pot.changed .gauge .water { background: var(--red); }
   .pot.changed .val { color: var(--red); }
+  .pot.fault .val, .pot.fault .sub { color: var(--muted); }
+  .pot.fault .sub { font-size: 13px; }
+  .pot.fault .gauge { border-style: dashed; opacity: 0.6; }
   .step { display: flex; align-items: center; gap: 6px; }
   .step button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-2); color: var(--fg); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
   .step button:hover { border-color: var(--gold); color: var(--gold); }
@@ -263,7 +266,7 @@
     try {
       const o = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
       if (!o || typeof o !== "object" || Object.keys(o).sort().join(",") !== "alg,app,canon,hash,schema,v") return null;
-      if (o.app !== "thecloudpot-pog" || o.v !== 1 || o.schema !== "pog.snapshot.v1" || o.alg !== "sha256" || o.canon !== "jcs-rfc8785") return null;
+      if (o.app !== "thecloudpot-pog" || o.v !== 1 || !["pog.snapshot.v1", "pog.snapshot.v2"].includes(o.schema) || o.alg !== "sha256" || o.canon !== "jcs-rfc8785") return null;
       return /^[0-9a-f]{64}$/.test(o.hash) ? o : null;
     } catch { return null; }
   };
@@ -293,6 +296,7 @@
     if (!keys.slice(0, msg.header.numRequiredSignatures).includes(e.expectedSigner)) return { ...base, state: "invalid", reason: "TheCloudPot's wallet did not sign this transaction." };
     const memos = msg.instructions.filter((ix) => keys[ix.programIdIndex] === config.memoProgram && ix.accounts.some((i) => keys[i] === e.expectedSigner)).map((ix) => parseMemo(b58decode(ix.data))).filter(Boolean);
     if (memos.length !== 1) return { ...base, state: "invalid", reason: "No Proof of Grow memo found in this transaction." };
+    if (memos[0].schema !== e.snapshot.schemaVersion) return { ...base, state: "invalid", reason: "The memo's schema doesn't match this snapshot." };
     return { ...base, state: "ok", hash: memos[0].hash };
   }
 
@@ -306,13 +310,20 @@
   const NEW_MS = 90_000;
   const isNew = (e) => e.seenAt && Date.now() - e.seenAt < NEW_MS;
 
+  // ---- Sensor faults (schema v2): null = the firmware flagged that sensor as faulty ----
+  const tempOf = (s) => { const t = s.plants.find((p) => p.temperatureC !== null); return t ? t.temperatureC : null; };
+  const fmtSoil = (v) => (v === null ? "—" : String(v));
+  const fmtTemp = (v) => (v === null ? "—" : v.toFixed(1) + " °C");
+
   // ---- Verifier ----
   const soilChanges = () => current.values.filter((v, i) => v !== current.entry.snapshot.plants[i].soilMoisture).length;
-  function snapshotWith() { const s = structuredClone(current.entry.snapshot); s.plants.forEach((p, i) => { p.soilMoisture = current.values[i]; p.temperatureC = p.temperatureC + current.tempDelta; }); return s; }
+  function snapshotWith() { const s = structuredClone(current.entry.snapshot); s.plants.forEach((p, i) => { p.soilMoisture = current.values[i]; if (p.temperatureC !== null) p.temperatureC = p.temperatureC + current.tempDelta; }); return s; }
   function renderPots() {
     const orig = current.entry.snapshot.plants;
     $("pots").innerHTML = orig.map((p, i) => {
       const v = current.values[i], changed = v !== p.soilMoisture;
+      if (v === null) return `<div class="pot fault"><div class="name">Plant ${i + 1}</div><div class="val">—</div>
+        <div class="gauge" role="img" aria-label="Plant ${i + 1}: sensor fault, no reading"></div><div class="sub">Sensor fault</div></div>`;
       return `<div class="pot${changed ? " changed" : ""}"><div class="name">Plant ${i + 1}</div><div class="val">${v}</div>
         <div class="gauge" role="img" aria-label="Plant ${i + 1} soil moisture ${v}${changed ? ", changed from " + p.soilMoisture : ""}"><div class="water" style="height:${Math.max(0, Math.min(100, v))}%"></div></div>
         <div class="step"><button type="button" data-i="${i}" data-d="-1" aria-label="Lower plant ${i + 1} by 1">−</button><button type="button" data-i="${i}" data-d="1" aria-label="Raise plant ${i + 1} by 1">+</button></div></div>`;
@@ -320,7 +331,10 @@
     $("restore").hidden = !(soilChanges() || current.tempDelta !== 0);
   }
   function renderClimate() {
-    const temps = current.entry.snapshot.plants.map((p) => p.temperatureC), lo = Math.min(...temps), hi = Math.max(...temps), d = current.tempDelta;
+    const temps = current.entry.snapshot.plants.map((p) => p.temperatureC).filter((t) => t !== null), d = current.tempDelta;
+    const el0 = $("climate");
+    if (!temps.length) { el0.classList.remove("changed"); el0.innerHTML = `<div><div class="k">Grower temperature</div><div class="big">—</div><div class="sub">Temperature probe disconnected in this reading</div></div>`; return; }
+    const lo = Math.min(...temps), hi = Math.max(...temps);
     const shown = lo === hi ? (lo + d).toFixed(1) : `${(lo + d).toFixed(1)}–${(hi + d).toFixed(1)}`;
     const el = $("climate");
     el.classList.toggle("changed", d !== 0);
@@ -371,8 +385,8 @@
     return recent.length >= 2 ? recent : anchored.slice(-Math.max(2, recent.length));
   };
   function miniChart(key, title, unit, color, getV, fixed) {
-    const es = chartEntries();
-    if (es.length < 2) return `<div class="mini" data-key="${key}"><div class="mh"><span>${title}</span><b>${es.length ? esc(unit === "°C" ? getV(es[0]).toFixed(1) : getV(es[0])) + (unit ? " " + unit : "") : "—"}</b></div><p class="hint" style="margin:24px 0 30px">Collecting data: a new proof every 15 minutes.</p></div>`;
+    const es = chartEntries().filter((e) => getV(e) !== null);
+    if (es.length < 2) return `<div class="mini" data-key="${key}"><div class="mh"><span>${title}</span><b>${es.length ? esc(unit === "°C" ? getV(es[0]).toFixed(1) : getV(es[0])) + (unit ? " " + unit : "") : "—"}</b></div><p class="hint" style="margin:24px 0 30px">${chartEntries().length >= 2 ? "Sensor fault in recent readings." : "Collecting data: a new proof every 15 minutes."}</p></div>`;
     const t0 = es[0].t, t1 = es[es.length - 1].t;
     const vals = es.map(getV);
     let lo = fixed ? fixed[0] : Math.min(...vals), hi = fixed ? fixed[1] : Math.max(...vals);
@@ -396,12 +410,13 @@
   }
   // One shared soil-moisture scale for all six plants (comparable), fitted to the data shown.
   const soilDomain = () => {
-    const all = chartEntries().flatMap((e) => e.snapshot.plants.map((p) => p.soilMoisture));
+    const all = chartEntries().flatMap((e) => e.snapshot.plants.map((p) => p.soilMoisture)).filter((v) => v !== null);
+    if (!all.length) return [0, 100];
     const lo = Math.min(...all), hi = Math.max(...all), pad = Math.max(3, (hi - lo) * 0.15);
     return [Math.max(0, Math.floor(lo - pad)), Math.min(100, Math.ceil(hi + pad))];
   };
   const measures = () => { const dom = soilDomain(); return [
-    ["temp", "Temperature", "°C", "var(--gold)", (e) => e.snapshot.plants[0].temperatureC, null],
+    ["temp", "Temperature", "°C", "var(--gold)", (e) => tempOf(e.snapshot), null],
     ...[0, 1, 2, 3, 4, 5].map((i) => [`p${i}`, `Plant ${i + 1}`, "", "var(--green)", (e) => e.snapshot.plants[i].soilMoisture, dom]),
   ]; };
   function renderTimeline() {
@@ -412,8 +427,8 @@
     const rows = es.slice().reverse().slice(0, historyShown);
     $("history").innerHTML = rows.map((e) => `<li class="${e.id === current.entry.id ? "sel" : ""}"><button type="button" data-id="${esc(e.id)}">
         <span class="when">${esc(fmtShort(e.t))}</span>
-        <span class="vals">${e.snapshot.plants.map((p) => String(p.soilMoisture).padStart(2, " ")).join(" · ")}</span>
-        <span class="t">${e.snapshot.plants[0].temperatureC.toFixed(1)} °C</span>
+        <span class="vals">${e.snapshot.plants.map((p) => fmtSoil(p.soilMoisture).padStart(2, " ")).join(" · ")}</span>
+        <span class="t">${esc(fmtTemp(tempOf(e.snapshot)))}</span>
         <span><span class="tag ${statusOf(e)[0]}">${statusOf(e)[1]}</span>${isNew(e) ? '<span class="tag new">New</span>' : ""}</span>
         <span>${!e.signature ? "" : `<a href="https://explorer.solana.com/tx/${encodeURIComponent(e.signature)}?cluster=devnet" target="_blank" rel="noopener" aria-label="Open in Solana Explorer" title="Open in Solana Explorer">↗</a>`}</span>
       </button></li>`).join("");
@@ -421,11 +436,13 @@
   }
   $("multiples").addEventListener("pointermove", (ev) => {
     const svg = ev.target.closest("svg"); if (!svg) return;
-    const card = svg.parentElement, r = svg.getBoundingClientRect(), es = chartEntries();
+    const card = svg.parentElement, r = svg.getBoundingClientRect();
+    const m = measures().find((x) => x[0] === card.dataset.key), es = chartEntries().filter((x) => m[4](x) !== null);
+    if (es.length < 2) return;
     const fx = (ev.clientX - r.left) / r.width * W, t0 = es[0].t, t1 = es[es.length - 1].t;
     const tAt = t0 + ((fx - PL) / (W - PL - PR)) * (t1 - t0);
     const e = es.reduce((a, b) => (Math.abs(b.t - tAt) < Math.abs(a.t - tAt) ? b : a));
-    const m = measures().find((x) => x[0] === card.dataset.key), v = m[4](e);
+    const v = m[4](e);
     const x = PL + ((e.t - t0) / Math.max(1, t1 - t0)) * (W - PL - PR);
     const xh = svg.querySelector(".xh"); xh.setAttribute("x1", x); xh.setAttribute("x2", x); xh.setAttribute("visibility", "visible");
     const tip = card.querySelector(".tip");
@@ -469,8 +486,8 @@
 
   const trackTamper = (kind) => { if (!current.tampered) { current.tampered = true; track("pog_tamper", { grower: grower.label, kind }); } };
   // No upper clamp: a sensor can report above 100 (raw value), and editing must move one step from it.
-  $("pots").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; const i = Number(b.dataset.i); current.values[i] = Math.max(0, current.values[i] + Number(b.dataset.d)); trackTamper("soil"); refresh(); });
-  $("climate").addEventListener("click", (e) => { const b = e.target.closest("button[data-t]"); if (!b) return; current.tempDelta = Math.round((current.tempDelta + Number(b.dataset.t)) * 2) / 2; trackTamper("temperature"); refresh(); });
+  $("pots").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; const i = Number(b.dataset.i); if (current.values[i] === null) return; current.values[i] = Math.max(0, current.values[i] + Number(b.dataset.d)); trackTamper("soil"); refresh(); });
+  $("climate").addEventListener("click", (e) => { const b = e.target.closest("button[data-t]"); if (!b || tempOf(current.entry.snapshot) === null) return; current.tempDelta = Math.round((current.tempDelta + Number(b.dataset.t)) * 2) / 2; trackTamper("temperature"); refresh(); });
   $("restore").addEventListener("click", () => { current.values = current.entry.snapshot.plants.map((p) => p.soilMoisture); current.tempDelta = 0; current.tampered = false; track("pog_restore", { grower: grower.label }); refresh(); });
 
   // ---- Data: manual proofs (proofs.json) + automatic proofs from the Cloud Function (/api/proofs) ----

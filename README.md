@@ -26,9 +26,12 @@ Realtime Database ──► sanitize ──► canonical JSON (RFC 8785) ──�
 ```
 
 1. **Read.** A scheduled Cloud Function reads each grower under `/thecloudpot/arduinos` (read-only).
-2. **Sanitize.** Only an allow-list of fields enters the snapshot (`pog.snapshot.v1`): six soil-moisture readings,
+2. **Sanitize.** Only an allow-list of fields enters the snapshot (`pog.snapshot.v2`): six soil-moisture readings,
    temperature, firmware version, report timestamp and interval. A missing or non-numeric reading is rejected,
-   never replaced with zero. The hardware ID (MAC) is replaced by an HMAC-SHA-256 pseudonym.
+   never replaced with zero. A sensor the firmware flags as faulty (`HumiditySensorOk: false`, `Humidity: -1`,
+   `Temperature: -127`) is recorded as `null`, never as a reading. Only real controllers (keys that are MAC
+   addresses) are anchored. The hardware ID (MAC) is replaced by an HMAC-SHA-256 pseudonym. Proofs made with the
+   older `pog.snapshot.v1` (until Nov 2026) still verify.
 3. **Canonicalize + hash.** RFC 8785 (JCS) canonical JSON, then SHA-256.
 4. **Anchor.** The hash goes into a Solana **Memo** transaction signed by the backend wallet. The attempt is saved
    *before* sending; a proof is marked `anchored` only after `finalized` confirmation. Re-running reuses existing
@@ -56,7 +59,7 @@ secret, the wallet private key. Secrets live in Google Secret Manager.
 
 ```
 src/                 core library (TypeScript, Node 24)
-  sanitize.ts          allow-list, schema pog.snapshot.v1, HMAC pseudonym
+  sanitize.ts          allow-list, schema pog.snapshot.v2 (v1 still verifies), HMAC pseudonym
   strict-json.ts       JSON parser that rejects duplicate keys
   canonicalize.ts      RFC 8785 (JCS) + UTF-8
   hash.ts / payload.ts SHA-256, Memo payload, proof ID
