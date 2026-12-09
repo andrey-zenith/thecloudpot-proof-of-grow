@@ -37,6 +37,14 @@
   a { color: var(--green); text-underline-offset: 3px; }
   :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 6px; }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+  .donate { margin-top: 48px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+  .donate h2 { margin: 0 0 8px; font-size: 22px; }
+  .donate-head p, .donate-note { margin: 0; color: var(--muted); max-width: 70ch; }
+  .wallets { list-style: none; padding: 0; margin: 20px 0; display: grid; gap: 10px; }
+  .wallets li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "chain btn" "addr btn"; gap: 4px 12px; align-items: center; background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .wallets .chain { grid-area: chain; font-size: 13px; color: var(--muted); }
+  .wallets .addr { grid-area: addr; overflow-wrap: anywhere; user-select: all; color: inherit; }
+  .wallets .copy { grid-area: btn; min-width: 76px; }
   .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.86em; }
 
   header.top { padding: 16px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--border); }
@@ -234,10 +242,30 @@
       <p>It shows the readings are unchanged since they were anchored and who signed them. It does not show the sensors are calibrated. Grower hardware IDs (MAC addresses) are never published.</p>
     </div>
   </section>
+  <section class="donate" id="donate" aria-labelledby="donate-h">
+    <div class="donate-head">
+      <h2 id="donate-h">Support the build with crypto</h2>
+      <p>TheCloudPot is built by one person. Donations pay for PCB revisions, sensors and testing of the Smart Grower. Send only on the matching network. Donations confer no equity or ownership.</p>
+    </div>
+    <ul class="wallets">
+      <li><span class="chain">Solana</span><code class="mono addr">FWBXkPWBZ4ZygBK4TTWbRVhBgaMH7VBc5Di3dhsHztvt</code><button class="btn ghost copy" type="button" data-chain="solana">Copy</button></li>
+      <li><span class="chain">Bitcoin</span><code class="mono addr">bc1qpjqkzszkedcw7rlq8d3x8c9l8gdukcm20x6qsq</code><button class="btn ghost copy" type="button" data-chain="bitcoin">Copy</button></li>
+      <li><span class="chain">Ethereum · Base · Robinhood Chain</span><code class="mono addr">0xB08A80B85C5d57De39994d960b2E6ad006F94DAA</code><button class="btn ghost copy" type="button" data-chain="evm">Copy</button></li>
+    </ul>
+    <p class="donate-note">These are mainnet addresses. The proofs on this page run on Solana Devnet; never send funds to the wallet that signs them. Prefer to pay by card? <a href="https://thecloudpot.com" data-ev="donate_site">Donate or shop at thecloudpot.com</a>.</p>
+  </section>
   <footer><span id="foot"></span><a href="https://thecloudpot.com">thecloudpot.com</a></footer>
 </div>
 
 <script>
+  // Donation addresses: copy exactly what is shown (never retyped), and count copies without sending the address.
+  document.querySelectorAll(".wallets .copy").forEach((b) => b.addEventListener("click", async () => {
+    const addr = b.parentElement.querySelector(".addr").textContent.trim();
+    try { await navigator.clipboard.writeText(addr); b.textContent = "Copied ✓"; }
+    catch { const r = document.createRange(); r.selectNodeContents(b.parentElement.querySelector(".addr")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selected"; }
+    setTimeout(() => { b.textContent = "Copy"; }, 2000);
+    if (typeof gtag === "function") gtag("event", "pog_copy_wallet", { chain: b.dataset.chain });
+  }));
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
