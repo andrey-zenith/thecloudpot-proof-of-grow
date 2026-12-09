@@ -88,4 +88,14 @@ describe("ciclo de ancoragem da Function", () => {
     expect(chain.sendCount).toBe(0);
     expect(db.docs.size).toBe(0);
   });
+
+  it("não ancora leitura com relógio da placa no futuro (ex.: 2036)", async () => {
+    const db = new FakeDb(), chain = new FakeChain();
+    const d = structuredClone(one);
+    d.RealTimeControl.Status.timestamp = "2085978566";
+    const res = await runAnchorJob({ ...deps(db, chain), devices: { "AA:BB:CC:DD:EE:09": d }, now: () => 1796773856_000 });
+    expect(res[0]!.outcome).toBe("skipped");
+    expect(res[0]!.detail).toMatch(/futuro/);
+    expect(chain.sendCount).toBe(0);
+  });
 });

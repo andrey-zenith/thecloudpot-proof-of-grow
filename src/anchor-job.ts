@@ -21,7 +21,12 @@ export interface AnchorJobDeps {
   confirmTimeoutMs?: number;
   pollIntervalMs?: number;
   log?: (msg: string) => void;
+  /** Relógio do servidor (ms); injetável nos testes. */
+  now?: () => number;
 }
+
+/** Leitura com data mais de 1 dia no futuro = relógio da placa errado (ex.: 2036). Não ancora. */
+export const MAX_CLOCK_SKEW_S = 86_400;
 
 export interface AnchorResult {
   grower: string; // pseudônimo abreviado: nunca o MAC
@@ -52,6 +57,11 @@ export async function runAnchorJob(deps: AnchorJobDeps): Promise<AnchorResult[]>
       snapshot = sanitize(raw, ctx);
     } catch (e) {
       results.push({ grower: who, outcome: "skipped", detail: (e as Error).message });
+      continue;
+    }
+    const nowS = (deps.now ?? Date.now)() / 1000;
+    if (Number(snapshot.reportedTimestampRaw) > nowS + MAX_CLOCK_SKEW_S) {
+      results.push({ grower: who, outcome: "skipped", detail: "Status/timestamp está no futuro (relógio da placa errado)" });
       continue;
     }
     try {
