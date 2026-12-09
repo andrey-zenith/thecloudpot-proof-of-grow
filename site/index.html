@@ -366,7 +366,7 @@
       ["Block time", c.blockTime ? esc(fmtTime(c.blockTime)) : "—"],
       ["Slot", c.slot ? esc(c.slot.toLocaleString("en-US")) : "—"],
       ["Confirmation", c.level ? esc(c.level) : "—"],
-      ["Readings taken", esc(fmtTime(Number(s.reportedTimestampRaw)))],
+      ["Readings taken", esc(fmtTime(Number(s.reportedTimestampRaw))) + (e.clockBad ? " <small>(grower clock was wrong; anchored " + esc(fmtTime(e.t)) + ")</small>" : "")],
       ["Firmware", esc(s.firmwareVersion)],
       ["Report interval", esc(s.reportIntervalMin) + " min"],
       ["Grower ID", `<span class="mono" title="Pseudonym: HMAC of the hardware ID">${esc(short(s.devicePseudonym, 8, 4))}</span>`]];
@@ -502,8 +502,14 @@
   function ingest(p, source) {
     const key = p.signature || `${p.snapshot.devicePseudonym}:${p.snapshot.reportedTimestampRaw}`;
     const prev = byKey.get(key);
+    // A reading can't be taken after it was anchored. If the grower's clock said so (e.g. a 2036 date),
+    // place the proof at its anchoring time instead, so it doesn't pin itself to the top of the list.
+    const reported = Number(p.snapshot.reportedTimestampRaw);
+    const anchoredSec = p.anchoredAt ? Date.parse(p.anchoredAt) / 1000 : null;
+    const clockBad = anchoredSec !== null && Number.isFinite(anchoredSec) ? reported > anchoredSec + 300 : reported > Date.now() / 1000 + 3600;
     const e = Object.assign(prev || { id: key, seenAt: firstLoad ? 0 : Date.now() }, {
-      t: Number(p.snapshot.reportedTimestampRaw),
+      t: clockBad ? (anchoredSec !== null && Number.isFinite(anchoredSec) ? anchoredSec : Date.now() / 1000) : reported,
+      clockBad,
       snapshot: p.snapshot,
       signature: p.signature || null,
       expectedSigner: p.expectedSigner,
