@@ -45,6 +45,27 @@
   .wallets .chain { grid-area: chain; font-size: 13px; color: var(--muted); }
   .wallets .addr { grid-area: addr; overflow-wrap: anywhere; user-select: all; color: inherit; }
   .wallets .copy { grid-area: btn; min-width: 76px; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  .top-right { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .donate-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; color: var(--text, inherit); text-decoration: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .donate-link:hover { border-color: #f7931a; }
+  .donate-link .btc { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #f7931a; color: #1a1205; font-size: 13px; font-weight: 700; line-height: 1; }
+  @media (max-width: 560px) {
+    .top-right { gap: 8px; }
+    .net { font-size: 12px; line-height: 1.25; min-width: 0; }
+    .top-right { min-width: 0; flex: 0 1 auto; }
+    .donate-link { flex: none; }
+    .donate-link { padding: 3px; }
+    .donate-link .btc { width: 26px; height: 26px; font-size: 15px; }
+    .donate-link .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  }
+  @media (max-width: 400px) {
+    header.top { flex-wrap: wrap; row-gap: 10px; }
+    .top-right { width: 100%; justify-content: space-between; }
+  }
+  .donate { scroll-margin-top: 24px; transition: border-color 0.6s; }
+  .donate:target { border-color: #f7931a; }
   .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.86em; }
 
   header.top { padding: 16px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--border); }
@@ -186,7 +207,10 @@
 <div class="wrap">
   <header class="top">
     <a class="brand" href="https://thecloudpot.com"><img src="logo-mark.png" alt="" width="40" height="28">TheCloudPot <span>Proof of Grow</span></a>
-    <div class="net" id="live">Live on Solana Devnet</div>
+    <div class="top-right">
+      <div class="net" id="live">Live on Solana Devnet</div>
+      <a class="donate-link" href="#donate" title="Support the build with crypto"><span class="btc" aria-hidden="true">₿</span><span class="label">Donate</span></a>
+    </div>
   </header>
 
   <section class="hero">
@@ -258,6 +282,7 @@
 </div>
 
 <script>
+  document.querySelector(".donate-link").addEventListener("click", () => { if (typeof gtag === "function") gtag("event", "pog_donate_jump"); });
   // Donation addresses: copy exactly what is shown (never retyped), and count copies without sending the address.
   document.querySelectorAll(".wallets .copy").forEach((b) => b.addEventListener("click", async () => {
     const addr = b.parentElement.querySelector(".addr").textContent.trim();
