@@ -1,0 +1,5 @@
+# Shows the "Sponsor" button on the repository page.
+# Crypto addresses and QR codes: README → "Support the build".
+custom:
+  - "https://thecloudpot.com/support"
+  - "https://proof.thecloudpot.com/#donate"
