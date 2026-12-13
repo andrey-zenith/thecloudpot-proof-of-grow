@@ -6,7 +6,7 @@ that a reading has not been changed.
 
 - **Live verifier:** https://proof.thecloudpot.com
 - **Network:** Solana **Devnet** (test network, free test SOL; no real funds are used)
-- **Status:** running in production on Firebase, anchoring 3 growers every 15 minutes
+- **Status:** running in production on Firebase, anchoring 3 growers every 15 minutes. The page keeps the last 7 days of proofs; every transaction stays on Solana for good.
 - **Support the build:** [crypto addresses below](#support-the-build) or [thecloudpot.com/support](https://thecloudpot.com/support)
 
 > Try it: open the live page, pick a proof, change one soil-moisture value by 1 point, and watch
