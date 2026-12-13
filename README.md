@@ -122,6 +122,6 @@ Copyright (C) 2026 Andrey (andrey-zenith)
 software (the Smart Grower firmware, the mobile app, the thecloudpot.com website or other backend services),
 which remain proprietary.
 
-**Trademarks.** The TheCloudPot name and logos (`site/logo.png`, `site/logo-mark.png`, `site/favicon.png`) are
+**Trademarks.** The TheCloudPot name and logos (`site/logo.png`, `site/logo-mark.png`, `site/favicon.png`, `site/brand/*.svg`) are
 trademarks of TheCloudPot and are not licensed under the GPL. If you redistribute or deploy a modified version,
 remove them and use your own branding.
