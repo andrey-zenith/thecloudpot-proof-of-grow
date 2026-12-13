@@ -7,6 +7,7 @@ that a reading has not been changed.
 - **Live verifier:** https://proof.thecloudpot.com
 - **Network:** Solana **Devnet** (test network, free test SOL; no real funds are used)
 - **Status:** running in production on Firebase, anchoring 3 growers every 15 minutes
+- **Support the build:** [crypto addresses below](#support-the-build) or [thecloudpot.com/support](https://thecloudpot.com/support)
 
 > Try it: open the live page, pick a proof, change one soil-moisture value by 1 point, and watch
 > "Verified on Solana" turn into "Doesn't match the blockchain".
@@ -110,6 +111,22 @@ Firebase Cloud Functions (2nd gen), Firestore, Realtime Database, Hosting, Secre
 2. A Solana program with per-grow accounts ("Grow Passport").
 3. Device-side signing, so the proof covers the controller itself.
 4. New evidence types: genetics, harvest and lab results.
+
+## Support the build
+
+Proof of Grow is part of [TheCloudPot](https://thecloudpot.com), a smart grow controller built by one person.
+Donations pay for PCB revisions, sensors and testing. Send only on the matching network; coins sent on the
+wrong network are lost. Donations confer no equity or ownership.
+
+| Network | Address | QR |
+|---|---|---|
+| **Solana** | `FWBXkPWBZ4ZygBK4TTWbRVhBgaMH7VBc5Di3dhsHztvt` | <img src="docs/img/donate-qr-solana.svg" width="120" alt="QR code for the Solana address"> |
+| **Bitcoin** | `bc1qpjqkzszkedcw7rlq8d3x8c9l8gdukcm20x6qsq` | <img src="docs/img/donate-qr-bitcoin.svg" width="120" alt="QR code for the Bitcoin address"> |
+| **Ethereum · Base · Robinhood Chain** | `0xB08A80B85C5d57De39994d960b2E6ad006F94DAA` | <img src="docs/img/donate-qr-evm.svg" width="120" alt="QR code for the Ethereum, Base and Robinhood Chain address"> |
+
+These are mainnet addresses, the same as on [thecloudpot.com/support](https://thecloudpot.com/support) and
+[proof.thecloudpot.com](https://proof.thecloudpot.com/#donate). The proofs in this repo run on Solana Devnet:
+never send funds to the wallet that signs them. Prefer card? [Support or shop at thecloudpot.com](https://thecloudpot.com/support).
 
 ## License
 
