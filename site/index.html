@@ -101,6 +101,9 @@
   .verdict p { margin: 0; color: var(--muted); }
   .verdict.ok { border-color: var(--green); background: var(--green-tint); }
   .verdict.ok h2 { color: var(--green); }
+  .verified-cta { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+  .verified-cta .donate-cta { font-weight: 700; color: #f7931a; text-decoration: none; white-space: nowrap; }
+  .verified-cta .donate-cta:hover { text-decoration: underline; }
   .verdict.bad { border-color: var(--red); background: var(--red-tint); }
   .verdict.bad h2 { color: var(--red); }
   .verdict button { margin-top: 12px; }
@@ -276,25 +279,33 @@
       <li><span class="chain">Bitcoin</span><code class="mono addr">bc1qpjqkzszkedcw7rlq8d3x8c9l8gdukcm20x6qsq</code><button class="btn ghost copy" type="button" data-chain="bitcoin">Copy</button></li>
       <li><span class="chain">Ethereum · Base · Robinhood Chain</span><code class="mono addr">0xB08A80B85C5d57De39994d960b2E6ad006F94DAA</code><button class="btn ghost copy" type="button" data-chain="evm">Copy</button></li>
     </ul>
-    <p class="donate-note">These are mainnet addresses. The proofs on this page run on Solana Devnet; never send funds to the wallet that signs them. Prefer to pay by card? <a href="https://thecloudpot.com" data-ev="donate_site">Donate or shop at thecloudpot.com</a>.</p>
+    <p class="donate-note">These are mainnet addresses. The proofs on this page run on Solana Devnet; never send funds to the wallet that signs them. Prefer to pay by card? <a href="https://thecloudpot.com/support" data-ev="donate_site">Donate or shop at thecloudpot.com</a>.</p>
   </section>
   <footer><span id="foot"></span><a href="https://thecloudpot.com">thecloudpot.com</a></footer>
 </div>
 
 <script>
-  document.querySelector(".donate-link").addEventListener("click", () => { if (typeof gtag === "function") gtag("event", "pog_donate_jump"); });
-  // Donation addresses: copy exactly what is shown (never retyped), and count copies without sending the address.
-  document.querySelectorAll(".wallets .copy").forEach((b) => b.addEventListener("click", async () => {
-    const addr = b.parentElement.querySelector(".addr").textContent.trim();
-    try { await navigator.clipboard.writeText(addr); b.textContent = "Copied ✓"; }
-    catch { const r = document.createRange(); r.selectNodeContents(b.parentElement.querySelector(".addr")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selected"; }
-    setTimeout(() => { b.textContent = "Copy"; }, 2000);
-    if (typeof gtag === "function") gtag("event", "pog_copy_wallet", { chain: b.dataset.chain });
-  }));
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const track = (name, params = {}) => { try { if (typeof window.gtag === "function") window.gtag("event", name, params); } catch { /* analytics must never break the page */ } };
+
+  // ---- Donations (analytics never receive an address, only the network) ----
+  // Copy exactly what is shown (never retyped). crypto_copy_wallet is the shared key event with thecloudpot.com/support.
+  document.querySelectorAll(".wallets .copy").forEach((b) => b.addEventListener("click", async () => {
+    const node = b.parentElement.querySelector(".addr"), addr = node.textContent.trim();
+    try { await navigator.clipboard.writeText(addr); b.textContent = "Copied ✓"; }
+    catch { const rg = document.createRange(); rg.selectNodeContents(node); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); b.textContent = "Selected"; }
+    setTimeout(() => { b.textContent = "Copy"; }, 2000);
+    track("pog_copy_wallet", { chain: b.dataset.chain });
+    track("crypto_copy_wallet", { chain: b.dataset.chain, source: "pog" });
+  }));
+  document.addEventListener("click", (ev) => {
+    const t = ev.target.closest ? ev.target : null; if (!t) return;
+    if (t.closest(".donate-link")) track("pog_donate_jump", { from: "header" });
+    else if (t.closest(".donate-cta")) track("pog_donate_jump", { from: "verified" });
+    else if (t.closest('a[data-ev="donate_site"]')) track("pog_go_to_site", { destination: "support" });
+  });
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const short = (s, a = 8, b = 6) => (s && s.length > a + b + 1 ? s.slice(0, a) + "…" + s.slice(-b) : s);
   const fmtTime = (sec) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(sec * 1000)) + " UTC";
@@ -408,7 +419,8 @@
     if (!c) { el.innerHTML = "<h2>Checking Solana Devnet…</h2><p>Reading the transaction and recomputing the fingerprint.</p>"; return; }
     if (c.state === "unavailable") { el.innerHTML = `<h2>Couldn't check Solana right now</h2><p>${esc(c.reason)} This says nothing about whether the data changed.</p><button class="btn" id="retry" type="button">Check again</button>`; $("retry").onclick = () => { chainCache.delete(current.entry.id); select(current.entry.id, true); }; return; }
     if (c.state === "invalid") { el.classList.add("bad"); el.innerHTML = `<h2>This proof is not valid</h2><p>${esc(c.reason)}</p>`; return; }
-    if (localHash === c.hash) { el.classList.add("ok"); el.innerHTML = `<h2>Verified on Solana</h2><p>These readings match the fingerprint TheCloudPot stored on-chain${c.blockTime ? " on " + esc(fmtTime(c.blockTime)) : ""}.</p>`; }
+    if (localHash === c.hash) { el.classList.add("ok"); el.innerHTML = `<h2>Verified on Solana</h2><p>These readings match the fingerprint TheCloudPot stored on-chain${c.blockTime ? " on " + esc(fmtTime(c.blockTime)) : ""}.</p>
+        <p class="verified-cta">Like what you see? <a class="donate-cta" href="#donate">Support the build with crypto →</a></p>`; }
     else { el.classList.add("bad"); el.innerHTML = `<h2>Doesn't match the blockchain</h2><p>You changed ${what}. The fingerprint no longer matches the one stored on Solana, so this set would be rejected.</p>`; }
   }
   function renderFacts() {
