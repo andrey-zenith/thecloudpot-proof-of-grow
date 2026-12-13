@@ -289,8 +289,8 @@ describe("formato do firmware 1.0.21+", () => {
   });
 
   it("só chaves de MAC são hardware", () => {
-    expect(isHardwareDeviceId("F0:F5:BD:51:01:CC")).toBe(true);
-    expect(isHardwareDeviceId("3C_DC_75_F0_93_70")).toBe(true);
+    expect(isHardwareDeviceId("AA:BB:CC:DD:EE:0F")).toBe(true);
+    expect(isHardwareDeviceId("AA_BB_CC_DD_EE_10")).toBe(true);
     expect(isHardwareDeviceId("EXAMPLE_MAC_ADDRESS_001")).toBe(false);
     expect(isHardwareDeviceId("")).toBe(false);
   });
