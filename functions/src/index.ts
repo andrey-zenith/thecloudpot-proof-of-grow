@@ -3,6 +3,7 @@
  *
  *  pogAnchor  — a cada 15 min: lê /thecloudpot/arduinos, ancora cada Grower válido na Solana DEVNET
  *               e grava o recibo em Firestore/pogProofs. Só LÊ o Realtime Database.
+ *               Depois apaga do Firestore as provas com mais de 7 dias (as transações na Solana ficam).
  *  pogProofs  — HTTPS, somente leitura: devolve as provas públicas (sem MAC) para a página.
  *
  * Segredos (Secret Manager): POG_WALLET_SECRET_KEY (conteúdo de secrets/devnet-wallet.json)
@@ -20,6 +21,7 @@ import { SolanaProofChain } from "../../src/solana.js";
 import { FirestoreProofStore, PROOFS_COLLECTION, type FirestoreLike } from "../../src/firestore-store.js";
 import { publicProof, runAnchorJob } from "../../src/anchor-job.js";
 import { DEVICES_PATH } from "../../src/adapters/export-shape.js";
+import { pruneOldProofs, RETENTION_DAYS, type PrunableDb } from "../../src/retention.js";
 
 const WALLET = defineSecret("POG_WALLET_SECRET_KEY");
 const HMAC = defineSecret("POG_PSEUDONYM_SECRET");
@@ -58,6 +60,14 @@ export const pogAnchor = onSchedule(
       log: (m) => logger.info(m),
     });
     logger.info("pogAnchor summary", { results });
+
+    // Retenção: a página e a API mostram só a última semana. Falha aqui nunca derruba a ancoragem.
+    try {
+      const pruned = await pruneOldProofs(getFirestore() as unknown as PrunableDb, PROOFS_COLLECTION, Date.now());
+      if (pruned) logger.info(`pogAnchor retention: deleted ${pruned} proofs older than ${RETENTION_DAYS} days`);
+    } catch (e) {
+      logger.warn("pogAnchor retention failed", { error: String(e) });
+    }
   },
 );
 
